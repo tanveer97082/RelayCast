@@ -1,12 +1,6 @@
 pluginManagement {
     repositories {
-        google {
-            content {
-                includeGroupByRegex("com\\.android.*")
-                includeGroupByRegex("com\\.google.*")
-                includeGroupByRegex("androidx.*")
-            }
-        }
+        google()
         mavenCentral()
         gradlePluginPortal()
     }
@@ -22,17 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "RelayCast"
 
+// Buildable single-module app (:app). The :core:* / :feature:* modules from the
+// architecture blueprint are planned (see web Blueprint view, Steps 3-5) and
+// will be included here as they land.
 include(":app")
-
-// Core infrastructure & shared domain modules
-include(":core:model")
-include(":core:security")
-include(":core:network")
-include(":core:data")
-include(":core:ui")
-
-// Feature modules (MVVM + Clean Architecture vertical slices)
-include(":feature:auth")
-include(":feature:accounts")
-include(":feature:upload")
-include(":feature:analytics")

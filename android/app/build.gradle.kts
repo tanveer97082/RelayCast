@@ -2,13 +2,11 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ksp)
-    alias(libs.plugins.hilt.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
-// Read secrets strictly from gitignored local.properties (never hardcoded in source)
+// Read secrets strictly from gitignored local.properties (never hardcoded in source).
+// Absent locally (e.g. CI) every value falls back to "" so the APK still builds.
 val localProps = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) {
@@ -19,14 +17,27 @@ val localProps = Properties().apply {
 fun localProp(key: String, fallback: String = ""): String =
     localProps.getProperty(key)?.trim()?.removeSurrounding("\"") ?: fallback
 
+// Release signing. CI decodes the RELEASE_KEYSTORE_BASE64 secret into a temp
+// keystore and passes RELEASE_* env vars; locally, drop
+// android/relaycast-release.keystore (gitignored) and export the same vars.
+// Without them the release build falls back to the debug key so plain local
+// builds still work — the keystore itself is never committed.
+val releaseStoreFile = System.getenv("RELEASE_KEYSTORE_PATH")?.let { rootProject.file(it) }
+    ?: rootProject.file("relaycast-release.keystore")
+val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD").orEmpty()
+val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD").orEmpty()
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS").orEmpty()
+val hasReleaseSigning = releaseStoreFile.exists() &&
+    releaseStorePassword.isNotBlank() && releaseKeyAlias.isNotBlank()
+
 android {
     namespace = "com.relaycast.app"
-    compileSdk = 34
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.relaycast.app"
         minSdk = 26 // Android 8.0+ (Android Keystore StrongBox / AES-256-GCM + WorkManager)
-        targetSdk = 34
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
 
@@ -46,6 +57,17 @@ android {
         manifestPlaceholders["appAuthRedirectScheme"] = "com.relaycast.app"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword.ifBlank { releaseStorePassword }
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -53,12 +75,14 @@ android {
             isMinifyEnabled = false
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            isMinifyEnabled = false
+            // Properly signed with the release keystore when RELEASE_* env vars
+            // are present (CI); falls back to the debug key for local builds.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
@@ -67,17 +91,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    composeOptions {
-        kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get()
     }
 
     packaging {
@@ -88,80 +104,24 @@ android {
 }
 
 dependencies {
-    // Internal Modules
-    implementation(project(":core:model"))
-    implementation(project(":core:security"))
-    implementation(project(":core:network"))
-    implementation(project(":core:data"))
-    implementation(project(":core:ui"))
-    implementation(project(":feature:auth"))
-    implementation(project(":feature:accounts"))
-    implementation(project(":feature:upload"))
-    implementation(project(":feature:analytics"))
-
-    // Core AndroidX & Splash
+    // Core AndroidX
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.browser)
-    implementation(libs.androidx.webkit)
 
-    // Compose Material 3
+    // Jetpack Compose Material 3
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.icons.extended)
-    implementation(libs.androidx.navigation.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
-
-    // Supabase-kt + Ktor Engine
-    implementation(platform(libs.supabase.bom))
-    implementation(libs.supabase.gotrue)
-    implementation(libs.supabase.postgrest)
-    implementation(libs.supabase.storage)
-    implementation(libs.supabase.realtime)
-    implementation(libs.ktor.client.okhttp)
-    implementation(libs.ktor.client.content.negotiation)
-    implementation(libs.ktor.serialization.json)
-    implementation(libs.ktor.client.logging)
-
-    // Retrofit + OkHttp (Resumable Video Uploads)
-    implementation(libs.retrofit.core)
-    implementation(libs.retrofit.kotlinx.serialization)
-    implementation(libs.okhttp.core)
-    implementation(libs.okhttp.logging)
-
-    // Coroutines & JSON
-    implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
-
-    // Google Credential Manager + Encrypted Keystore
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services)
-    implementation(libs.google.identity.googleid)
-    implementation(libs.androidx.security.crypto)
-
-    // Hilt + WorkManager (Background Upload Queue)
-    implementation(libs.hilt.android)
-    ksp(libs.hilt.compiler)
-    implementation(libs.androidx.hilt.navigation.compose)
-    implementation(libs.androidx.hilt.work)
-    ksp(libs.androidx.hilt.compiler)
-    implementation(libs.androidx.work.runtime.ktx)
-
-    // Media3 ExoPlayer & Coil
-    implementation(libs.androidx.media3.exoplayer)
-    implementation(libs.androidx.media3.ui)
-    implementation(libs.coil.compose)
-    implementation(libs.coil.video)
 
     // Unit Tests
     testImplementation(libs.junit)
-    testImplementation(libs.mockk)
-    testImplementation(libs.turbine)
-    testImplementation(libs.kotlinx.coroutines.test)
+
+    // Planned (blueprint Steps 3-5, added when their modules land):
+    // :core:model/:security/:network/:data/:ui, :feature:auth/:accounts/:upload/:analytics,
+    // Supabase-kt + Ktor, Hilt + WorkManager, Media3/Coil. Kept out of the build
+    // until the modules exist so the :app APK stays buildable in CI today.
 }

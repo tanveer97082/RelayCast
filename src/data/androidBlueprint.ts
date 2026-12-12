@@ -59,11 +59,11 @@ export interface SchemaTableDoc {
 export const DELIVERABLE_STEPS: DeliverableStep[] = [
   {
     stepNumber: 1,
-    title: 'Project Folder Structure & Gradle 8.5 / JDK 17',
-    subtitle: 'Multi-module MVVM + Clean Architecture + Version Catalog + BuildConfig placeholders',
+    title: 'Project Folder Structure & Gradle 9.9 / JDK 17',
+    subtitle: 'Buildable single-module :app (CI APK) + Version Catalog + BuildConfig placeholders',
     status: 'ready',
     summary:
-      'Complete 10-module Kotlin/Compose structure, AGP 8.3.2, Kotlin 1.9.24, Supabase-kt 2.5.4 + Ktor 2.3.12, Credential Manager, WorkManager, and local.properties secret injection.',
+      'Buildable Kotlin/Compose app module — AGP 9.5.1, Kotlin 2.4.21, Gradle 9.9 — with local.properties secret injection and a GitHub Actions workflow that builds debug + release APKs. The :core:* / :feature:* modules below are the planned roadmap (Steps 3-5).',
   },
   {
     stepNumber: 2,
@@ -106,7 +106,7 @@ export const BLUEPRINT_FILES: Record<BlueprintFileKey, BlueprintCodeFile> = {
     step: 1,
     language: 'toml',
     title: 'Gradle Version Catalog',
-    summary: 'Pinned for Gradle 8.5 + JDK 17: AGP 8.3.2, Kotlin 1.9.24, Supabase-kt 2.5.4 + Ktor 2.3.12, Compose BOM, WorkManager, Security-Crypto.',
+    summary: 'Pinned for Gradle 9.9 + JDK 17: AGP 9.5.1, Kotlin 2.4.21, Compose BOM. Supabase-kt/Ktor/Hilt/WorkManager join when their modules land (Steps 3-5).',
     content: libsVersionsToml,
   },
   'settings.gradle.kts': {
@@ -114,8 +114,8 @@ export const BLUEPRINT_FILES: Record<BlueprintFileKey, BlueprintCodeFile> = {
     path: 'settings.gradle.kts',
     step: 1,
     language: 'kotlin',
-    title: 'Multi-Module Settings',
-    summary: 'Declares :app, five :core infrastructure modules, and four :feature vertical slices.',
+    title: 'Settings (single-module today)',
+    summary: 'Declares :app today; the five :core and four :feature modules from the roadmap join as Steps 3-5 land.',
     content: settingsGradleKts,
   },
   'build.gradle.kts': {
@@ -124,7 +124,7 @@ export const BLUEPRINT_FILES: Record<BlueprintFileKey, BlueprintCodeFile> = {
     step: 1,
     language: 'kotlin',
     title: 'Root Gradle Configuration',
-    summary: 'Applies shared Android, Kotlin, Serialization, KSP, and Hilt plugin aliases centrally.',
+    summary: 'Applies shared Android, Kotlin, and Compose compiler plugin aliases centrally.',
     content: rootBuildGradleKts,
   },
   'app/build.gradle.kts': {
@@ -157,14 +157,14 @@ export const BLUEPRINT_FILES: Record<BlueprintFileKey, BlueprintCodeFile> = {
 };
 
 export const PROJECT_FOLDER_TREE: ProjectTreeNode[] = [
-  { path: 'RelayCast/', name: 'RelayCast/', kind: 'folder', depth: 0, layer: 'Root', purpose: 'Android Gradle 8.5 + JDK 17 multi-module workspace' },
-  { path: 'gradle/libs.versions.toml', name: 'gradle/libs.versions.toml', kind: 'file', depth: 1, layer: 'Build', purpose: 'Centralized Version Catalog (AGP 8.3.2, Kotlin 1.9.24, Supabase-kt 2.5.4)', fileKey: 'libs.versions.toml' },
-  { path: 'settings.gradle.kts', name: 'settings.gradle.kts', kind: 'file', depth: 1, layer: 'Build', purpose: 'Registers :app, :core:*, and :feature:* modules', fileKey: 'settings.gradle.kts' },
-  { path: 'build.gradle.kts', name: 'build.gradle.kts', kind: 'file', depth: 1, layer: 'Build', purpose: 'Top-level plugin declarations (KSP, Hilt, Kotlin Serialization)', fileKey: 'build.gradle.kts' },
+  { path: 'RelayCast/', name: 'RelayCast/', kind: 'folder', depth: 0, layer: 'Root', purpose: 'Android Gradle 9.9 + JDK 17 workspace — :app builds in CI today, modules below are roadmap' },
+  { path: 'gradle/libs.versions.toml', name: 'gradle/libs.versions.toml', kind: 'file', depth: 1, layer: 'Build', purpose: 'Centralized Version Catalog (AGP 9.5.1, Kotlin 2.4.21, Compose BOM)', fileKey: 'libs.versions.toml' },
+  { path: 'settings.gradle.kts', name: 'settings.gradle.kts', kind: 'file', depth: 1, layer: 'Build', purpose: 'Registers :app today; :core:* and :feature:* join as Steps 3-5 land', fileKey: 'settings.gradle.kts' },
+  { path: 'build.gradle.kts', name: 'build.gradle.kts', kind: 'file', depth: 1, layer: 'Build', purpose: 'Top-level plugin declarations (Android, Kotlin, Compose compiler)', fileKey: 'build.gradle.kts' },
   { path: 'local.properties.example', name: 'local.properties.example', kind: 'file', depth: 1, layer: 'Security', purpose: 'Placeholder environment keys read into BuildConfig', fileKey: 'local.properties.example' },
-  { path: 'app/', name: 'app/', kind: 'folder', depth: 1, layer: 'Shell', purpose: 'Application entry point, Hilt root, NavHost, WorkManager Configuration' },
+  { path: 'app/', name: 'app/', kind: 'folder', depth: 1, layer: 'Shell', purpose: 'Application entry point (MainActivity) — Hilt root, NavHost, WorkManager arrive with Steps 3-5' },
   { path: 'app/build.gradle.kts', name: 'build.gradle.kts', kind: 'file', depth: 2, layer: 'Shell', purpose: 'JDK 17 compilation + BuildConfig injection from local.properties', fileKey: 'app/build.gradle.kts' },
-  { path: 'app/src/main/java/com/relaycast/app/', name: 'src/main/java/com/relaycast/app/', kind: 'folder', depth: 2, layer: 'Shell', purpose: 'RelayCastApp.kt, MainActivity.kt, RelayCastNavHost.kt' },
+  { path: 'app/src/main/java/com/relaycast/app/', name: 'src/main/java/com/relaycast/app/', kind: 'folder', depth: 2, layer: 'Shell', purpose: 'MainActivity.kt today; RelayCastApp.kt + NavHost planned' },
   { path: 'core/', name: 'core/', kind: 'folder', depth: 1, layer: 'Core', purpose: 'Shared Clean Architecture layers depended on by all features' },
   { path: 'core/model/', name: 'model/', kind: 'folder', depth: 2, layer: 'Domain', purpose: 'Pure Kotlin models: SocialPlatform, UploadRequest, UploadLog, ConnectedAccount' },
   { path: 'core/security/', name: 'security/', kind: 'folder', depth: 2, layer: 'Security', purpose: 'Android Keystore MasterKey + EncryptedSharedPreferences TokenVault' },

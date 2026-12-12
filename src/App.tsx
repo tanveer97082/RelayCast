@@ -16,6 +16,7 @@ import {
   INITIAL_USER_PROFILE,
   SAMPLE_MEDIA_ASSETS,
 } from './data/seedData';
+import { resolvePlatformHashtags } from './utils/uploaderLogic';
 import type {
   AppSection,
   ConnectedAccount,
@@ -40,11 +41,12 @@ export default function App() {
   const [accounts, setAccounts] = useState<ConnectedAccount[]>(INITIAL_CONNECTED_ACCOUNTS);
   const [uploads, setUploads] = useState<UploadLog[]>(INITIAL_UPLOAD_LOGS);
 
+  const hasActiveJobs = uploads.some(
+    (u) => u.status === 'queued' || u.status === 'uploading'
+  );
+
   // Advance simulated WorkManager background upload progress cleanly
   useEffect(() => {
-    const hasActiveJobs = uploads.some(
-      (u) => u.status === 'queued' || u.status === 'uploading'
-    );
     if (!hasActiveJobs) return;
 
     const timer = window.setInterval(() => {
@@ -73,7 +75,7 @@ export default function App() {
     }, 900);
 
     return () => window.clearInterval(timer);
-  }, [uploads]);
+  }, [hasActiveJobs]);
 
   const handlePublishBatch = (payload: {
     title: string;
@@ -83,19 +85,21 @@ export default function App() {
     platforms: SocialPlatformId[];
     overrides: Partial<Record<SocialPlatformId, PlatformOverride>>;
   }) => {
-    const batchId = `batch-${Date.now()}`;
+    const uid = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const batchId = `batch-${uid}`;
     const newLogs: UploadLog[] = payload.platforms.map((platformId, index) => {
       const account = accounts.find((a) => a.platform === platformId);
       const override = payload.overrides[platformId];
       const finalTitle = override?.title?.trim() || payload.title;
+      const finalHashtags = resolvePlatformHashtags(payload.hashtags, override?.hashtags);
       return {
-        id: `upl-${Date.now()}-${index}`,
+        id: `upl-${uid}-${index}`,
         batchId,
         platform: platformId,
         platformName: account?.displayName ?? platformId,
         title: finalTitle,
         caption: payload.caption,
-        hashtags: payload.hashtags,
+        hashtags: finalHashtags,
         mediaFilename: payload.media.filename,
         mediaType: payload.media.mediaType,
         aspectRatio: payload.media.aspectRatio,
@@ -135,7 +139,7 @@ export default function App() {
     setAccounts((prev) =>
       prev.map((acct) => {
         if (acct.id !== accountId) return acct;
-        if (acct.tokenStatus === 'disconnected') {
+        if (acct.tokenStatus === 'disconnected' || acct.tokenStatus === 'revoked') {
           return {
             ...acct,
             tokenStatus: 'active',

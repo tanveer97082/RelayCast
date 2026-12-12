@@ -13,9 +13,15 @@ export type SocialPlatformId =
 
 export type ConnectionMethod = 'oauth_api' | 'bot_api' | 'webview_fallback' | 'share_intent';
 
-export type TokenStatus = 'active' | 'expiring_soon' | 'expired' | 'disconnected' | 'session_cookie';
+export type TokenStatus =
+  | 'active'
+  | 'expiring_soon'
+  | 'expired'
+  | 'disconnected'
+  | 'revoked'
+  | 'session_cookie';
 
-export type UploadStatus = 'queued' | 'uploading' | 'published' | 'failed';
+export type UploadStatus = 'queued' | 'uploading' | 'published' | 'failed' | 'cancelled';
 
 export type MediaAspectRatio = '9:16' | '16:9' | '1:1' | '4:5';
 

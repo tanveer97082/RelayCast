@@ -42,13 +42,14 @@ android {
         buildConfigField("String", "X_OAUTH_CLIENT_ID", "\"${localProp("X_OAUTH_CLIENT_ID")}\"")
         buildConfigField("String", "LINKEDIN_CLIENT_ID", "\"${localProp("LINKEDIN_CLIENT_ID")}\"")
 
-        // OAuth redirect URI scheme for Custom Tabs PKCE callback
+        // OAuth redirect URI scheme for Custom Tabs PKCE callback (overridden in debug buildType)
         manifestPlaceholders["appAuthRedirectScheme"] = "com.relaycast.app"
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["appAuthRedirectScheme"] = "com.relaycast.app.debug"
             isMinifyEnabled = false
         }
         release {

@@ -38,6 +38,7 @@ do $$ begin
     'active',
     'expiring_soon',
     'expired',
+    'disconnected',
     'revoked',
     'session_cookie'
   );
@@ -67,6 +68,7 @@ exception when duplicate_object then null; end $$;
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at = timezone('utc', now());
@@ -88,6 +90,7 @@ create table if not exists public.profiles (
   updated_at        timestamptz not null default timezone('utc', now())
 );
 
+drop trigger if exists trg_profiles_updated_at on public.profiles;
 create trigger trg_profiles_updated_at
   before update on public.profiles
   for each row execute function public.set_updated_at();
@@ -155,6 +158,7 @@ create index if not exists idx_connected_accounts_user_id
 create index if not exists idx_connected_accounts_status
   on public.connected_accounts (user_id, token_status);
 
+drop trigger if exists trg_connected_accounts_updated_at on public.connected_accounts;
 create trigger trg_connected_accounts_updated_at
   before update on public.connected_accounts
   for each row execute function public.set_updated_at();
@@ -202,6 +206,10 @@ create index if not exists idx_upload_logs_batch_id
 create index if not exists idx_upload_logs_status
   on public.upload_logs (user_id, status);
 
+create index if not exists idx_upload_logs_account_id
+  on public.upload_logs (account_id);
+
+drop trigger if exists trg_upload_logs_updated_at on public.upload_logs;
 create trigger trg_upload_logs_updated_at
   before update on public.upload_logs
   for each row execute function public.set_updated_at();

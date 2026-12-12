@@ -35,6 +35,14 @@ export function parseHashtags(raw: string): string[] {
   return unique;
 }
 
+export function resolvePlatformHashtags(
+  baseHashtags: string[],
+  overrideRaw?: string
+): string[] {
+  if (!overrideRaw?.trim()) return baseHashtags;
+  return parseHashtags(`${baseHashtags.join(' ')} ${overrideRaw}`);
+}
+
 export function validateUploadForm(input: UploadFormInput): ValidationResult {
   const errors: ValidationResult['errors'] = {};
 
@@ -43,10 +51,20 @@ export function validateUploadForm(input: UploadFormInput): ValidationResult {
   }
 
   const trimmedTitle = input.title.trim();
+  const hasYouTubeTarget = input.selectedPlatforms.some(
+    (p) => p === 'youtube_shorts' || p === 'youtube_video'
+  );
   if (!trimmedTitle) {
     errors.title = 'Enter a title for this cross-platform publish command.';
-  } else if (trimmedTitle.length > 100) {
-    errors.title = 'Title must be 100 characters or fewer for YouTube Shorts compatibility.';
+  } else if (hasYouTubeTarget) {
+    const youtubeInvalid = input.selectedPlatforms.some((p) => {
+      if (p !== 'youtube_shorts' && p !== 'youtube_video') return false;
+      const effective = input.overrides[p]?.title?.trim() || trimmedTitle;
+      return effective.length > 100;
+    });
+    if (youtubeInvalid) {
+      errors.title = 'YouTube title (or YouTube override) must be 100 characters or fewer.';
+    }
   }
 
   if (input.selectedPlatforms.length === 0) {
@@ -67,6 +85,20 @@ export function checkPlatformCompatibility(
   const issues: PlatformCompatibilityIssue[] = [];
 
   for (const platform of selectedPlatforms) {
+    if (
+      media.mediaType === 'image' &&
+      (platform === 'youtube_shorts' ||
+        platform === 'youtube_video' ||
+        platform === 'instagram_reels' ||
+        platform === 'facebook_reels')
+    ) {
+      issues.push({
+        platform,
+        severity: 'warning',
+        message: `${platform} requires video media; still images cannot be published directly as video/reels.`,
+      });
+    }
+
     if (platform === 'youtube_shorts') {
       if (media.aspectRatio !== '9:16' && media.aspectRatio !== '1:1') {
         issues.push({
@@ -201,13 +233,16 @@ export interface AggregatedMetrics {
   activeQueueCount: number;
   publishedCount: number;
   failedCount: number;
+  cancelledCount: number;
 }
 
 export function computeAggregatedMetrics(
   accounts: ConnectedAccount[],
   uploads: UploadLog[]
 ): AggregatedMetrics {
-  const connected = accounts.filter((a) => a.tokenStatus !== 'disconnected');
+  const connected = accounts.filter(
+    (a) => a.tokenStatus !== 'disconnected' && a.tokenStatus !== 'revoked'
+  );
   const totalFollowers = connected.reduce((sum, a) => sum + a.followers, 0);
   const totalViews = uploads.reduce((sum, u) => sum + u.views, 0);
   const totalLikes = uploads.reduce((sum, u) => sum + u.likes, 0);
@@ -216,6 +251,7 @@ export function computeAggregatedMetrics(
   ).length;
   const publishedCount = uploads.filter((u) => u.status === 'published').length;
   const failedCount = uploads.filter((u) => u.status === 'failed').length;
+  const cancelledCount = uploads.filter((u) => u.status === 'cancelled').length;
 
   return {
     totalViews,
@@ -226,6 +262,7 @@ export function computeAggregatedMetrics(
     activeQueueCount,
     publishedCount,
     failedCount,
+    cancelledCount,
   };
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -44,8 +44,9 @@ export function UploadView({
   onPublishBatch,
   onRetryUpload,
 }: UploadViewProps) {
-  const [selectedMedia, setSelectedMedia] = useState<MediaAsset>(mediaLibrary[0]);
+  const [selectedMedia, setSelectedMedia] = useState<MediaAsset | null>(mediaLibrary[0] ?? null);
   const [customAsset, setCustomAsset] = useState<MediaAsset | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
   const [title, setTitle] = useState('');
   const [caption, setCaption] = useState('');
   const [rawHashtags, setRawHashtags] = useState('#cinematography #behindthescenes #reels');
@@ -66,9 +67,22 @@ export function UploadView({
   const [lastSubmittedSummary, setLastSubmittedSummary] = useState<string | null>(null);
 
   const connectedAccounts = useMemo(
-    () => accounts.filter((a) => a.tokenStatus !== 'disconnected'),
+    () => accounts.filter((a) => a.tokenStatus !== 'disconnected' && a.tokenStatus !== 'revoked'),
     [accounts]
   );
+
+  useEffect(() => {
+    const connectedIds = new Set(connectedAccounts.map((a) => a.platform));
+    setSelectedPlatforms((prev) => prev.filter((id) => connectedIds.has(id)));
+  }, [connectedAccounts]);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+    };
+  }, []);
 
   const parsedTags = useMemo(() => parseHashtags(rawHashtags), [rawHashtags]);
 
@@ -89,20 +103,60 @@ export function UploadView({
   const handleLocalFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+
     const isImage = file.type.startsWith('image/');
-    const previewUrl = URL.createObjectURL(file);
-    const localMedia: MediaAsset = {
-      id: `local-${Date.now()}`,
-      filename: file.name,
-      mediaType: isImage ? 'image' : 'reel',
-      aspectRatio: isImage ? '1:1' : '9:16',
-      durationSec: isImage ? 0 : 48,
-      sizeMb: Number((file.size / (1024 * 1024)).toFixed(1)) || 1.2,
-      resolution: isImage ? '1080 × 1080' : '1080 × 1920',
-      thumbnailUrl: isImage ? previewUrl : mediaLibrary[0].thumbnailUrl,
+    const sizeMb = Number((file.size / (1024 * 1024)).toFixed(2));
+    const fallbackThumb = mediaLibrary[0]?.thumbnailUrl ?? '';
+
+    if (isImage) {
+      const previewUrl = URL.createObjectURL(file);
+      objectUrlRef.current = previewUrl;
+      const localMedia: MediaAsset = {
+        id: `local-${Date.now()}`,
+        filename: file.name,
+        mediaType: 'image',
+        aspectRatio: '1:1',
+        durationSec: 0,
+        sizeMb,
+        resolution: 'Image',
+        thumbnailUrl: previewUrl,
+      };
+      setCustomAsset(localMedia);
+      setSelectedMedia(localMedia);
+      setValidationErrors((prev) => ({ ...prev, media: undefined }));
+      return;
+    }
+
+    const videoUrl = URL.createObjectURL(file);
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    const finalizeVideo = (durationSec: number, width: number, height: number) => {
+      URL.revokeObjectURL(videoUrl);
+      const isPortrait = height > width;
+      const isSquare = width > 0 && width === height;
+      const aspectRatio = isSquare ? '1:1' : isPortrait ? '9:16' : '16:9';
+      const localMedia: MediaAsset = {
+        id: `local-${Date.now()}`,
+        filename: file.name,
+        mediaType: isPortrait ? 'reel' : 'video',
+        aspectRatio,
+        durationSec: Math.round(durationSec),
+        sizeMb,
+        resolution: width && height ? `${width} × ${height}` : 'Video',
+        thumbnailUrl: fallbackThumb,
+      };
+      setCustomAsset(localMedia);
+      setSelectedMedia(localMedia);
+      setValidationErrors((prev) => ({ ...prev, media: undefined }));
     };
-    setCustomAsset(localMedia);
-    setSelectedMedia(localMedia);
+    probe.onloadedmetadata = () =>
+      finalizeVideo(Number.isFinite(probe.duration) ? probe.duration : 0, probe.videoWidth, probe.videoHeight);
+    probe.onerror = () => finalizeVideo(0, 0, 0);
+    probe.src = videoUrl;
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -116,7 +170,7 @@ export function UploadView({
       overrides,
     });
 
-    if (!check.valid) {
+    if (!check.valid || !selectedMedia) {
       setValidationErrors(check.errors);
       setLastSubmittedSummary(null);
       return;
@@ -138,6 +192,7 @@ export function UploadView({
     );
     setTitle('');
     setCaption('');
+    setOverrides({});
   };
 
   const allMediaChoices = customAsset ? [customAsset, ...mediaLibrary] : mediaLibrary;
@@ -174,30 +229,36 @@ export function UploadView({
             {/* Preview Frame */}
             <div className="overflow-hidden rounded-xl border border-zinc-800 bg-[#070709]">
               <div className="relative flex h-64 items-center justify-center bg-black">
-                <img
-                  src={selectedMedia.thumbnailUrl}
-                  alt={selectedMedia.filename}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover opacity-90"
-                />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/75 to-transparent p-4">
-                  <p className="truncate font-mono text-xs font-medium text-white">
-                    {selectedMedia.filename}
-                  </p>
-                  <p className="mt-0.5 font-mono text-xs text-zinc-300 tabular-nums">
-                    {selectedMedia.aspectRatio} · {selectedMedia.resolution} ·{' '}
-                    {selectedMedia.durationSec > 0
-                      ? formatDuration(selectedMedia.durationSec)
-                      : 'Still Image'}{' '}
-                    · {selectedMedia.sizeMb} MB
-                  </p>
-                </div>
+                {selectedMedia ? (
+                  <>
+                    <img
+                      src={selectedMedia.thumbnailUrl}
+                      alt={selectedMedia.filename}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover opacity-90"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/75 to-transparent p-4">
+                      <p className="truncate font-mono text-xs font-medium text-white">
+                        {selectedMedia.filename}
+                      </p>
+                      <p className="mt-0.5 font-mono text-xs text-zinc-300 tabular-nums">
+                        {selectedMedia.aspectRatio} · {selectedMedia.resolution} ·{' '}
+                        {selectedMedia.durationSec > 0
+                          ? formatDuration(selectedMedia.durationSec)
+                          : 'Still Image'}{' '}
+                        · {selectedMedia.sizeMb} MB
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-zinc-500">Pick a device file to preview media.</p>
+                )}
               </div>
 
               {/* Sample Media Switcher */}
               <div className="grid grid-cols-3 gap-2 border-t border-zinc-800 p-3">
                 {allMediaChoices.slice(0, 3).map((asset) => {
-                  const isActive = selectedMedia.id === asset.id;
+                  const isActive = selectedMedia?.id === asset.id;
                   return (
                     <button
                       key={asset.id}
@@ -251,14 +312,18 @@ export function UploadView({
                             ? 'text-emerald-400'
                             : job.status === 'failed'
                               ? 'text-red-400'
-                              : 'text-blue-400'
+                              : job.status === 'cancelled'
+                                ? 'text-zinc-500'
+                                : 'text-blue-400'
                         }`}
                       >
                         {job.status === 'published'
                           ? 'Published'
                           : job.status === 'failed'
                             ? 'Failed'
-                            : `${job.progress}%`}
+                            : job.status === 'cancelled'
+                              ? 'Cancelled'
+                              : `${job.progress}%`}
                       </span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
@@ -268,7 +333,9 @@ export function UploadView({
                             ? 'bg-emerald-500'
                             : job.status === 'failed'
                               ? 'bg-red-500'
-                              : 'bg-blue-500'
+                              : job.status === 'cancelled'
+                                ? 'bg-zinc-600'
+                                : 'bg-blue-500'
                         }`}
                         style={{ width: `${job.progress}%` }}
                       />
@@ -290,6 +357,11 @@ export function UploadView({
                     )}
                   </div>
                 ))}
+                {activeQueue.length > 5 && (
+                  <p className="px-3.5 py-2 text-[11px] text-zinc-500">
+                    Showing latest 5 of {activeQueue.length} jobs (view all in Overview).
+                  </p>
+                )}
               </div>
             )}
           </div>

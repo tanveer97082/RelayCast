@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -33,6 +33,13 @@ export function BlueprintView() {
   const [selectedFile, setSelectedFile] = useState<BlueprintFileKey>('app/build.gradle.kts');
   const [selectedTable, setSelectedTable] = useState<RlsTableName>('connected_accounts');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   // Interactive RLS Policy Simulator state
   const [rlsTable, setRlsTable] = useState<RlsTableName>('connected_accounts');
@@ -62,10 +69,10 @@ export function BlueprintView() {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1800);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1800);
     } catch {
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1800);
+      setCopiedKey(null);
     }
   };
 
@@ -78,7 +85,7 @@ export function BlueprintView() {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (

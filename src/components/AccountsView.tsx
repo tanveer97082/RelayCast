@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Globe,
   KeyRound,
@@ -25,6 +25,15 @@ export function AccountsView({
 }: AccountsViewProps) {
   const [fallbackModalAccount, setFallbackModalAccount] = useState<ConnectedAccount | null>(null);
   const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!fallbackModalAccount) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFallbackModalAccount(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fallbackModalAccount]);
 
   const officialAccounts = accounts.filter(
     (a) => a.connectionMethod === 'oauth_api' || a.connectionMethod === 'bot_api'
@@ -64,15 +73,21 @@ export function AccountsView({
             01. Official OAuth &amp; API Integrations
           </h2>
           <span className="font-mono text-xs text-zinc-400 tabular-nums">
-            {officialAccounts.filter((a) => a.tokenStatus !== 'disconnected').length}/
-            {officialAccounts.length} linked
+            {
+              officialAccounts.filter(
+                (a) => a.tokenStatus !== 'disconnected' && a.tokenStatus !== 'revoked'
+              ).length
+            }
+            /{officialAccounts.length} linked
           </span>
         </div>
 
         <div className="divide-y divide-zinc-900 rounded-xl border border-zinc-800 bg-[#070709]">
           {officialAccounts.map((account) => {
-            const isConnected = account.tokenStatus !== 'disconnected';
+            const isConnected =
+              account.tokenStatus !== 'disconnected' && account.tokenStatus !== 'revoked';
             const isExpiring = account.tokenStatus === 'expiring_soon';
+            const isRevoked = account.tokenStatus === 'revoked';
 
             return (
               <div
@@ -91,18 +106,22 @@ export function AccountsView({
                     </span>
                     <span
                       className={`text-xs font-medium ${
-                        !isConnected
-                          ? 'text-zinc-500'
-                          : isExpiring
-                            ? 'text-amber-400'
-                            : 'text-emerald-400'
+                        isRevoked
+                          ? 'text-red-400'
+                          : !isConnected
+                            ? 'text-zinc-500'
+                            : isExpiring
+                              ? 'text-amber-400'
+                              : 'text-emerald-400'
                       }`}
                     >
-                      {!isConnected
-                        ? 'Disconnected'
-                        : isExpiring
-                          ? `Token ${account.tokenExpiresAt}`
-                          : `Active · ${account.tokenExpiresAt}`}
+                      {isRevoked
+                        ? 'Revoked — reconnect required'
+                        : !isConnected
+                          ? 'Disconnected'
+                          : isExpiring
+                            ? `Token ${account.tokenExpiresAt}`
+                            : `Active · ${account.tokenExpiresAt}`}
                     </span>
                   </div>
 
@@ -196,7 +215,8 @@ export function AccountsView({
                   </div>
                   <p className="font-mono text-xs text-zinc-400">{account.handle}</p>
                   <p className="text-xs text-zinc-500">
-                    {account.apiLabel} · {account.tokenExpiresAt}
+                    {account.apiLabel}
+                    {account.tokenExpiresAt ? ` · ${account.tokenExpiresAt}` : ''}
                   </p>
                 </div>
 
@@ -229,6 +249,9 @@ export function AccountsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="fallback-dialog-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setFallbackModalAccount(null);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
         >
           <div className="w-full max-w-lg rounded-xl border border-zinc-700 bg-[#0A0A0C] p-6">

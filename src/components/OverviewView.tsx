@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Ban,
   CheckCircle2,
   Clock,
   RefreshCw,
@@ -41,7 +42,11 @@ export function OverviewView({
 
   const filteredUploads = useMemo(() => {
     return uploads.filter((item) => {
-      if (statusFilter !== 'all' && item.status !== statusFilter) {
+      if (statusFilter === 'uploading') {
+        if (item.status !== 'uploading' && item.status !== 'queued') {
+          return false;
+        }
+      } else if (statusFilter !== 'all' && item.status !== statusFilter) {
         return false;
       }
       if (searchQuery.trim()) {
@@ -169,6 +174,7 @@ export function OverviewView({
                 { id: 'uploading', label: `Uploading (${metrics.activeQueueCount})` },
                 { id: 'published', label: `Published (${metrics.publishedCount})` },
                 { id: 'failed', label: `Failed (${metrics.failedCount})` },
+                { id: 'cancelled', label: `Cancelled (${metrics.cancelledCount})` },
               ] as const
             ).map((tab) => (
               <button
@@ -276,6 +282,12 @@ export function OverviewView({
                           <span className="text-red-400">Failed</span>
                         </>
                       )}
+                      {item.status === 'cancelled' && (
+                        <>
+                          <Ban className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                          <span className="text-zinc-500">Cancelled</span>
+                        </>
+                      )}
                     </div>
 
                     {item.status === 'published' ? (
@@ -291,6 +303,8 @@ export function OverviewView({
                         <RefreshCw className="h-3 w-3" aria-hidden="true" />
                         Retry Upload
                       </button>
+                    ) : item.status === 'cancelled' ? (
+                      <span className="font-mono text-xs text-zinc-500">Job cancelled</span>
                     ) : (
                       <span className="font-mono text-xs text-zinc-500">WorkManager active</span>
                     )}
@@ -321,18 +335,24 @@ export function OverviewView({
                   ? 'Connected'
                   : account.tokenStatus === 'expiring_soon'
                     ? 'Expiring'
-                    : account.tokenStatus === 'session_cookie'
-                      ? 'Fallback'
-                      : 'Disconnected';
+                    : account.tokenStatus === 'expired'
+                      ? 'Expired'
+                      : account.tokenStatus === 'revoked'
+                        ? 'Revoked'
+                        : account.tokenStatus === 'session_cookie'
+                          ? 'Fallback'
+                          : 'Disconnected';
 
               const statusColor =
                 account.tokenStatus === 'active'
                   ? 'text-emerald-400'
                   : account.tokenStatus === 'expiring_soon'
                     ? 'text-amber-400'
-                    : account.tokenStatus === 'session_cookie'
-                      ? 'text-blue-400'
-                      : 'text-zinc-500';
+                    : account.tokenStatus === 'expired' || account.tokenStatus === 'revoked'
+                      ? 'text-red-400'
+                      : account.tokenStatus === 'session_cookie'
+                        ? 'text-blue-400'
+                        : 'text-zinc-500';
 
               return (
                 <div
@@ -344,14 +364,17 @@ export function OverviewView({
                       {account.displayName}
                     </p>
                     <p className="truncate text-xs text-zinc-500">
-                      {account.tokenStatus === 'disconnected'
+                      {account.tokenStatus === 'disconnected' ||
+                      account.tokenStatus === 'revoked'
                         ? account.apiLabel
                         : `${account.handle} · ${account.tokenExpiresAt ?? ''}`}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
                     <p className={`text-xs font-medium ${statusColor}`}>{statusLabel}</p>
-                    {account.followers > 0 && account.tokenStatus !== 'disconnected' && (
+                    {account.followers > 0 &&
+                      account.tokenStatus !== 'disconnected' &&
+                      account.tokenStatus !== 'revoked' && (
                       <p className="font-mono text-xs text-zinc-500 tabular-nums">
                         {formatCompactNumber(account.followers)}
                       </p>

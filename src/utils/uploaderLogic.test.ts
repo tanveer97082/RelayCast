@@ -7,9 +7,10 @@ import {
   formatCompactNumber,
   formatDuration,
   parseHashtags,
+  resolvePlatformHashtags,
   validateUploadForm,
-} from './uploaderLogic';
-import type { ConnectedAccount, MediaAsset, UploadLog } from '../types';
+} from './uploaderLogic.ts';
+import type { ConnectedAccount, MediaAsset, UploadLog } from '../types.ts';
 
 const sampleReel: MediaAsset = {
   id: 'm1',
@@ -194,10 +195,104 @@ test('computeAggregatedMetrics aggregates connected followers and upload counts 
   assert.equal(metrics.failedCount, 1);
 });
 
+test('computeAggregatedMetrics excludes revoked accounts and counts cancelled uploads', () => {
+  const revokedAccount: ConnectedAccount = {
+    id: 'r1',
+    platform: 'linkedin',
+    displayName: 'LinkedIn',
+    apiLabel: 'LinkedIn Share API',
+    handle: '@revoked',
+    connectionMethod: 'oauth_api',
+    tokenStatus: 'revoked',
+    tokenExpiresAt: null,
+    keystoreAlias: null,
+    scopes: [],
+    followers: 99999,
+    supportsDirectMetrics: true,
+  };
+  const cancelledUpload = {
+    id: 'u3',
+    batchId: 'b2',
+    platform: 'x_twitter',
+    platformName: 'X (Twitter)',
+    title: 'Cancelled job',
+    caption: '',
+    hashtags: [],
+    mediaFilename: 'a.mp4',
+    mediaType: 'reel',
+    aspectRatio: '9:16',
+    durationSec: 30,
+    thumbnailUrl: '',
+    status: 'cancelled',
+    progress: 12,
+    retryCount: 0,
+    views: 0,
+    likes: 0,
+    createdAt: '2026-11-30T10:00:00Z',
+    updatedAt: '2026-11-30T10:01:00Z',
+  } satisfies UploadLog;
+
+  const metrics = computeAggregatedMetrics([revokedAccount], [cancelledUpload]);
+  assert.equal(metrics.connectedCount, 0);
+  assert.equal(metrics.totalFollowers, 0);
+  assert.equal(metrics.cancelledCount, 1);
+  assert.equal(metrics.activeQueueCount, 0);
+});
+
 test('formatCompactNumber and formatDuration format display metrics cleanly', () => {
   assert.equal(formatCompactNumber(840), '840');
   assert.equal(formatCompactNumber(14500), '14.5K');
   assert.equal(formatCompactNumber(2000000), '2M');
   assert.equal(formatDuration(42), '0:42');
   assert.equal(formatDuration(165), '2:45');
+});
+
+test('validateUploadForm allows >100 char titles when YouTube is not selected and checks YouTube overrides', () => {
+  const nonYt = validateUploadForm({
+    title: 'a'.repeat(120),
+    caption: '',
+    rawHashtags: '',
+    media: sampleReel,
+    selectedPlatforms: ['x_twitter', 'linkedin'],
+    overrides: {},
+  });
+  assert.equal(nonYt.valid, true);
+
+  const ytWithShortOverride = validateUploadForm({
+    title: 'a'.repeat(120),
+    caption: '',
+    rawHashtags: '',
+    media: sampleReel,
+    selectedPlatforms: ['youtube_shorts', 'x_twitter'],
+    overrides: { youtube_shorts: { title: 'Short YT Title' } },
+  });
+  assert.equal(ytWithShortOverride.valid, true);
+
+  const ytLongOverride = validateUploadForm({
+    title: 'Valid base title',
+    caption: '',
+    rawHashtags: '',
+    media: sampleReel,
+    selectedPlatforms: ['youtube_shorts'],
+    overrides: { youtube_shorts: { title: 'a'.repeat(101) } },
+  });
+  assert.equal(ytLongOverride.valid, false);
+});
+
+test('checkPlatformCompatibility warns on still images targeting video-only platforms and resolvePlatformHashtags merges overrides', () => {
+  const imageAsset: MediaAsset = {
+    ...sampleReel,
+    id: 'img-1',
+    filename: 'frame.jpg',
+    mediaType: 'image',
+    aspectRatio: '1:1',
+    durationSec: 0,
+  };
+  const issues = checkPlatformCompatibility(imageAsset, ['youtube_shorts', 'instagram_reels', 'x_twitter']);
+  assert.ok(issues.some((i) => i.platform === 'youtube_shorts' && i.severity === 'warning'));
+  assert.ok(issues.some((i) => i.platform === 'instagram_reels' && i.severity === 'warning'));
+  assert.deepEqual(
+    resolvePlatformHashtags(['#studio', '#reels'], '#YouTubeShorts, #reels'),
+    ['#studio', '#reels', '#YouTubeShorts']
+  );
 });

@@ -92,7 +92,11 @@ jobs:
 
       - name: Prepare signed APK asset
         run: |
-          mv "release-assets/app-release.apk" "relaycast-${{ github.ref_name }}.apk"
+          # upload-artifact preserves the debug/ and release/ subfolders
+          find release-assets -type f | sort
+          RELEASE_APK="$(find release-assets -name 'app-release.apk' | head -n 1)"
+          test -n "$RELEASE_APK"
+          mv "$RELEASE_APK" "relaycast-${{ github.ref_name }}.apk"
           ls -lh "relaycast-${{ github.ref_name }}.apk"
 
       - name: Publish GitHub Release
